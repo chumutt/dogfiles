@@ -1,0 +1,13 @@
+[Unit]
+Description=Dismiss mako notifications when their app is focused
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/mako-focus-dismiss.py
+Environment=WAYLAND_DISPLAY=wayland-1
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target
