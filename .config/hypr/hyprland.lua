@@ -41,6 +41,7 @@ end
 hl.on("hyprland.start", function()
     sh("sh -c 'pidof -s mpd || mpd'")
     sh("sh -c 'pidof -s keepassxc || keepassxc'")
+    sh("sh -c 'pidof -s xpad || xpad'")
     -- dwm scratchpads (spterm / spcalc), started hidden on their special workspaces
     term("-a spterm -W 120x34")
     term("-a spcalc -f monospace:size=16 -W 50x20 -e bc -lq")
