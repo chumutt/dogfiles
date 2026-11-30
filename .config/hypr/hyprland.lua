@@ -4,6 +4,7 @@
 local M = "SUPER"
 
 local function sh(cmd)  return hl.dsp.exec_cmd(cmd) end
+local function start(cmd) hl.exec_cmd(cmd) end
 local function term(cmd) return hl.dsp.exec_cmd("foot " .. cmd) end
 
 -- split-monitor-workspaces: per-monitor 1-9 blocks. Loaded before monitors so they map on startup.
@@ -38,14 +39,13 @@ end
 -------------------
 ---- AUTOSTART ----
 -------------------
-hl.on("hyprland.start", function()
-    sh("sh -c 'pidof -s mpd || mpd'")
-    sh("sh -c 'pidof -s keepassxc || keepassxc'")
-    sh("sh -c 'pidof -s xpad || xpad'")
-    -- dwm scratchpads (spterm / spcalc), started hidden on their special workspaces
-    term("-a spterm -W 120x34")
-    term("-a spcalc -f monospace:size=16 -W 50x20 -e bc -lq")
-end)
+-- Startup apps: run directly on config load, each guarded so reloads don't duplicate them.
+-- (hl.on("hyprland.start") was not firing on this build, 0.57.2.)
+start("sh -c 'pidof -s mpd || mpd'")
+start("sh -c 'pidof -s hypridle || hypridle'")
+start("sh -c 'pidof -s keepassxc || keepassxc'")
+start("sh -c 'pidof -s xpad || xpad'")
+start("sh -c 'pidof -s pia-client || (sleep 10; exec /opt/piavpn/bin/pia-client --quiet)'")
 
 ---------------------
 ---- ENVIRONMENT ----
@@ -56,6 +56,7 @@ hl.env("LIBVA_DRIVER_NAME", "nvidia")
 hl.env("GBM_BACKEND", "nvidia-drm")
 hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 hl.env("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+hl.env("XDG_MENU_PREFIX", "plasma-")
 
 -----------------------
 ---- LOOK AND FEEL ----
@@ -71,7 +72,9 @@ hl.config({
             active_border   = "rgba(51afefff)",
             inactive_border = "rgba(3f444aff)",
         },
-        resize_on_border = false,
+        resize_on_border = true,
+        extend_border_grab_area = 15,   -- grab zone around borders/gaps, px
+        hover_icon_on_border = true,
         allow_tearing = false,
         layout = "master",
     },
@@ -159,6 +162,24 @@ hl.bind(M .. " + SHIFT + V", hl.dsp.layout("swapwithmaster auto"))
 hl.bind(M .. " + A", sh([[/home/chu/.local/bin/hypr-gaps-toggle.sh]]))
 hl.bind(M .. " + SHIFT + A", sh([[sh -c 'hyprctl eval "hl.config({ general = { gaps_in = {top=2,right=4,bottom=2,left=4}, gaps_out = {top=4,right=4,bottom=4,left=4} } })"']]))
 
+-- dwm incrgaps (config.h: XK_z +3, XK_x -3): grow/shrink inner and outer gaps
+-- by 3, clamped at 0. Reads the live config so it survives reloads.
+local function incrgaps(delta)
+    return function()
+        local function adj(key)
+            local cur = hl.get_config("general." .. key) or {}
+            local new = {}
+            for _, side in ipairs({ "top", "right", "bottom", "left" }) do
+                new[side] = math.max(0, (tonumber(cur[side]) or 0) + delta)
+            end
+            return new
+        end
+        hl.config({ general = { gaps_in = adj("gaps_in"), gaps_out = adj("gaps_out") } })
+    end
+end
+hl.bind(M .. " + Z", incrgaps(3))    -- dwm incrgaps +3
+hl.bind(M .. " + X", incrgaps(-3))   -- dwm incrgaps -3
+
 -- Focus / stack (dwm j/k focusstack, Shift+j/k pushstack)
 hl.bind(M .. " + J", hl.dsp.layout("cyclenext"))
 hl.bind(M .. " + K", hl.dsp.layout("cycleprev"))
@@ -184,14 +205,76 @@ for i = 1, smw.get_amount_of_workspaces() do
 end
 hl.bind(M .. " + Tab",       hl.dsp.focus({ workspace = "previous" }))
 hl.bind(M .. " + backslash", hl.dsp.focus({ workspace = "previous" }))
-hl.bind(M .. " + G",         hl.dsp.focus({ workspace = "e-1" }))
-hl.bind(M .. " + SHIFT + G", hl.dsp.window.move({ workspace = "e-1", on_current_monitor = true }))
-hl.bind(M .. " + semicolon",       hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(M .. " + SHIFT + semicolon", hl.dsp.window.move({ workspace = "e+1", on_current_monitor = true }))
-hl.bind(M .. " + Page_Up",   hl.dsp.focus({ workspace = "e-1" }))
-hl.bind(M .. " + SHIFT + Page_Up",   hl.dsp.window.move({ workspace = "e-1", on_current_monitor = true }))
-hl.bind(M .. " + Page_Down", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(M .. " + SHIFT + Page_Down", hl.dsp.window.move({ workspace = "e+1", on_current_monitor = true }))
+
+-- dwm shiftview/shifttag (config.h: XK_g -1, XK_semicolon +1, Page_Up/Down).
+-- dwm semantics: jump to (or send the focused window to) the previous/next
+-- OCCUPIED workspace on this monitor, wrapping around. Hyprland's "e-1"/"e+1"
+-- means previous/next EMPTY workspace, which is the opposite, so these are
+-- Lua closures walking the smw per-monitor 1-9 map instead.
+local smw_globals = require("smw.lua.globals")
+local function ws_occupied(name)
+    local ws = hl.get_workspace(name)
+    if not ws then return false end
+    local wins = hl.get_workspace_windows(ws)
+    return wins ~= nil and #wins > 0
+end
+local function monitor_ws_list()
+    local mon = hl.get_active_monitor()
+    if not mon then return nil, nil end
+    local list = smw_globals.monitor_workspace_map[mon.id]
+    if not list then return nil, nil end
+    local active = tostring(mon.active_workspace.name)
+    local idx = nil
+    for i, name in ipairs(list) do
+        if name == active then idx = i end
+    end
+    if not idx then return nil, nil end
+    return list, idx
+end
+local function shiftview(delta)
+    return function()
+        local list, idx = monitor_ws_list()
+        if not list then return end
+        for _ = 1, #list do
+            idx = ((idx - 1 + delta) % #list) + 1
+            if ws_occupied(list[idx]) then
+                hl.dispatch(hl.dsp.focus({ workspace = list[idx] }))
+                return
+            end
+        end
+    end
+end
+local function shifttag(delta)
+    return function()
+        if not hl.get_active_window() then return end
+        local list, idx = monitor_ws_list()
+        if not list then return end
+        for _ = 1, #list do
+            idx = ((idx - 1 + delta) % #list) + 1
+            if ws_occupied(list[idx]) then
+                -- dwm tag() does not follow the window
+                hl.dispatch(hl.dsp.window.move({ workspace = list[idx], follow = false }))
+                return
+            end
+        end
+    end
+end
+hl.bind(M .. " + G",                 shiftview(-1))  -- dwm shiftview -1
+hl.bind(M .. " + SHIFT + G",         shifttag(-1))   -- dwm shifttag -1
+hl.bind(M .. " + semicolon",         shiftview(1))   -- dwm shiftview +1
+hl.bind(M .. " + SHIFT + semicolon", shifttag(1))    -- dwm shifttag +1
+hl.bind(M .. " + Page_Up",           shiftview(-1))
+hl.bind(M .. " + SHIFT + Page_Up",   shifttag(-1))
+hl.bind(M .. " + Page_Down",         shiftview(1))
+hl.bind(M .. " + SHIFT + Page_Down", shifttag(1))
+
+-- dwm view/tag ~0 (config.h: XK_0): view all tags / tag window to all tags.
+-- Hyprland has no core overview and no plugin loaded here, so Super+0 gathers
+-- every window into the active workspace (state file restores them on the
+-- next press). Shift+Super+0 pins/unpins the focused window instead, the
+-- closest "show this window everywhere" equivalent.
+hl.bind(M .. " + 0",         sh([[/home/chu/.local/bin/hypr-view-all.sh]]))
+hl.bind(M .. " + SHIFT + 0", hl.dsp.window.pin({ action = "toggle" }))
 
 -- Monitors (dwm focusmon/tagmon)
 hl.bind(M .. " + Left",        hl.dsp.focus({ monitor = "-1" }))
@@ -260,6 +343,18 @@ hl.bind("XF86ScreenSaver",      sh("sh -c 'hyprlock & hyprctl dispatch dpms off;
 hl.bind("XF86MonBrightnessUp",  sh("brightnessctl set +15%"),  { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessDown",sh("brightnessctl set 15%-"),  { locked = true, repeating = true })
 
--- Mouse: dwm MOD+drag move/resize
+-- Mouse: dwm MOD+drag move/resize; pressing a tiled window floats it first (dwm movemouse)
+local float_if_tiled = function()
+    local w = hl.get_active_window()
+    if w and not w.floating then
+        -- geometry-less float expands the window; restore the tiled size
+        local s = w.size
+        hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+        hl.dispatch(hl.dsp.window.resize({ x = s.x, y = s.y }))
+    end
+end
+-- left-drag stays tiled: Hyprland moves/swaps the tiled window, so
+-- drag-to-another-monitor keeps it tiled. Float only on resize (273).
 hl.bind(M .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
+hl.bind(M .. " + mouse:273", float_if_tiled)
 hl.bind(M .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
