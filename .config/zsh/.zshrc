@@ -17,6 +17,12 @@ HISTFILE="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/history"
 [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/shell/aliasrc" ] && source "${XDG_CONFIG_HOME:-$HOME/.config}/shell/aliasrc"
 [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/shell/zshnameddirrc" ] && source "${XDG_CONFIG_HOME:-$HOME/.config}/shell/zshnameddirrc"
 
+# Doom Emacs bin on PATH (guarded, no duplicates)
+[ -d "$HOME/.config/emacs/bin" ] && case ":$PATH:" in
+    *":$HOME/.config/emacs/bin:"*) ;;
+    *) export PATH="$HOME/.config/emacs/bin:$PATH" ;;
+esac
+
 # Basic auto/tab complete:
 autoload -U compinit
 zstyle ':completion:*' menu select
@@ -81,3 +87,6 @@ source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.plugin.zsh
 
 # Load syntax highlighting; should be last.
 source /usr/share/zsh/plugins/fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh 2>/dev/null
+
+# OpenClaw Completion
+# removed with openclaw uninstall # source "/home/chu/.openclaw/completions/openclaw.zsh"
