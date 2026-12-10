@@ -13,7 +13,7 @@ smw = require("smw")
 smw.setup({
     workspace_count = 9,
     keep_focused = true,
-    enable_persistent_workspaces = true,
+    enable_persistent_workspaces = false,
     link_monitors = false,
     enable_wrapping = true,
 })
