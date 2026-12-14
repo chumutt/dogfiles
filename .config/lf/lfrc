@@ -52,6 +52,7 @@ cmd open ${{
 			ts) setsid -f mpv $f -quiet >/dev/null 2>&1 ;;
 			*) setsid -f zathura $fx >/dev/null 2>&1 ;;
 	   	esac ;;
+	application/zstd) case ${f##*.} in vcv) setsid -f $HOME/.local/bin/chus/vcv "$(readlink -f $f)" >/dev/null 2>&1 ;; *) setsid -f xdg-open $fx >/dev/null 2>&1 ;; esac ;;
 	*) for f in $fx; do setsid -f $OPENER $f >/dev/null 2>&1; done;;
     esac
 }}
