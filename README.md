@@ -11,7 +11,10 @@ One install, two sessions:
   kernel-cmdline boot entry (see `.config/shell/zprofile-hyprland.zsh`).
 
 Pick a session by choosing the matching boot entry at power-on. Both stacks
-are merged into this repo's `main` branch.
+are merged into this repo's `main` branch. The `chunix` branch additionally holds
+the current machine-specific desktop snapshot; see
+[the chunix desktop notes](docs/chunix-desktop.md) for live startup wiring,
+external dependencies, hardware scope, and restore cautions.
 
 - Very useful scripts are in `~/.local/bin/`
 - Settings for:
