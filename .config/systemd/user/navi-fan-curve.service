@@ -1,0 +1,12 @@
+[Unit]
+Description=Commander PRO fan curve driven by H115i liquid temp
+Documentation=https://github.com/liquidctl/liquidctl/blob/main/docs/corsair-commander-guide.md
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/navi-fan-curve.sh
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target
