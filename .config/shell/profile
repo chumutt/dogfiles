@@ -11,6 +11,9 @@ export PATH="$PATH:${$(find ~/.local/bin -type d -printf %p:)%%:}"
 # Adds `~/.config/emacs/bin` to $PATH (DOOM Emacs)
 export PATH="$PATH:${$(find ~/.config/emacs/bin -type d -printf %p:)%%:}"
 
+# Adds `~/.npm-global/bin` to $PATH
+export PATH="$PATH:${$(find ~/.npm-global/bin -type d -printf %p:)%%:}"
+
 unsetopt PROMPT_SP
 
 # Default programs:
@@ -70,9 +73,10 @@ export LESSOPEN="| /usr/bin/highlight -O ansi %s 2>/dev/null"
 # export QT_QPA_PLATFORMTHEME="gtk2"        # Have QT use gtk2 theme.
 # export QT_QPA_PLATFORMTHEME="gtk3"        # Have QT use gtk3 theme.
 # export QT_QPA_PLATFORMTHEME="qt5ct"        # Have QT use qt5ct theme.
-export QT_QPA_PLATFORMTHEME=qt5ct:qt6ct
+export QT_QPA_PLATFORMTHEME=qt6ct
+export QT_QUICK_CONTROLS_STYLE=org.kde.desktop
 export GTK_THEME=Adwaita:dark
-export QT_STYLE_OVERRIDE=Adwaita-Dark
+# export QT_STYLE_OVERRIDE=Adwaita-Dark  # removed: not a Qt Quick module
 
 export MOZ_USE_XINPUT2="1" # Mozilla smooth scrolling/touchpads.
 export AWT_TOOLKIT="MToolkit wmname LG3D" # May have to install wmname
@@ -82,3 +86,13 @@ export _JAVA_AWT_WM_NONREPARENTING=1 # Fix for Java applications in dwm
 
 # Switch escape and caps if tty and no passwd required:
 sudo -n loadkeys ${XDG_DATA_HOME:-$HOME/.local/share}/larbs/ttymaps.kmap 2>/dev/null
+
+# ssh-agent (systemd user service ssh-agent.service); AddKeysToAgent caches keys on first unlock
+export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
+
+# Boot-time session choice: the "Arch Linux (linux-zen, Hyprland)" systemd-boot
+# entry passes navi.session=hyprland on the kernel cmdline. On tty1 that starts
+# Hyprland. Any other boot leaves the startx/xinitrc path untouched.
+if [[ "$(tty)" == /dev/tty1 && -z "$WAYLAND_DISPLAY$DISPLAY" ]] && grep -qw navi.session=hyprland /proc/cmdline; then
+	exec start-hyprland
+fi

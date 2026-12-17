@@ -27,9 +27,10 @@ smw.setup({
 -- Managed by nwg-displays (writes ~/.config/hypr/monitors.lua). Fallback if missing.
 local ok = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/monitors.lua")
 if not ok then
-    hl.monitor({ output = "HDMI-A-1", mode = "preferred", position = "0x0", scale = 1 })
-    hl.monitor({ output = "DP-2",     mode = "preferred", position = "1920x0", scale = 1 })
-    hl.monitor({ output = "DP-1",     mode = "preferred", position = "0x1080", scale = 1 })
+    -- Fallback mirrors the nwg-displays layout applied 2026-12-02 17:30 (keep in sync with monitors.lua)
+    hl.monitor({ output = "HDMI-A-1", mode = "1920x1080@60.0",  position = "0x0",    scale = 1, vrr = 0 })
+    hl.monitor({ output = "DP-1",     mode = "3440x1440@60.0",  position = "176x1080", scale = 1, vrr = 0 })
+    hl.monitor({ output = "DP-3",     mode = "1920x1080@60.0",  position = "1920x0",  scale = 1, vrr = 0 })
 end
 
 -----------------------
@@ -46,6 +47,8 @@ start("sh -c 'pidof -s hypridle || hypridle'")
 start("sh -c 'pidof -s keepassxc || keepassxc'")
 start("sh -c 'pidof -s xpad || xpad'")
 start("sh -c 'pidof -s pia-client || (sleep 10; exec /opt/piavpn/bin/pia-client --quiet)'")
+start("/home/chu/.local/bin/pypr")   -- pyprland daemon (expose plugin); self-guards, exits if socket exists
+start("sh -c 'pidof -s wl-paste || wl-paste --watch cliphist store'")  -- clipboard history
 
 ---------------------
 ---- ENVIRONMENT ----
@@ -133,6 +136,7 @@ hl.bind(M .. " + Return", term(""))
 hl.bind(M .. " + SHIFT + Return", hl.dsp.workspace.toggle_special("spterm"))
 hl.bind(M .. " + apostrophe", hl.dsp.workspace.toggle_special("spcalc"))
 hl.bind(M .. " + D", sh("fuzzel"))                  -- dmenu_run -> fuzzel
+hl.bind(M .. " + Y", sh("cliphist list | fuzzel --dmenu | cliphist decode | wl-copy"))  -- clipboard history
 hl.bind(M .. " + SHIFT + D", sh("passmenu"))
 hl.bind(M .. " + Q", hl.dsp.window.close())         -- killclient
 hl.bind(M .. " + SHIFT + Q", sh("hyprsysact"))
@@ -269,11 +273,12 @@ hl.bind(M .. " + Page_Down",         shiftview(1))
 hl.bind(M .. " + SHIFT + Page_Down", shifttag(1))
 
 -- dwm view/tag ~0 (config.h: XK_0): view all tags / tag window to all tags.
--- Hyprland has no core overview and no plugin loaded here, so Super+0 gathers
--- every window into the active workspace (state file restores them on the
--- next press). Shift+Super+0 pins/unpins the focused window instead, the
--- closest "show this window everywhere" equivalent.
-hl.bind(M .. " + 0",         sh([[/home/chu/.local/bin/hypr-view-all.sh]]))
+-- pyprland (venv install, ~/.local/bin/pypr) runs the expose plugin: Super+0
+-- gathers every window into a special "exposed" workspace for a show-all view;
+-- the same key restores each window (pypr expose is a toggle). Shift+Super+0
+-- pins/unpins the focused window instead, the closest "show this window
+-- everywhere" equivalent. (Retired the old hypr-view-all.sh gather script.)
+hl.bind(M .. " + 0",         sh("/home/chu/.local/bin/pypr expose"))
 hl.bind(M .. " + SHIFT + 0", hl.dsp.window.pin({ action = "toggle" }))
 
 -- Monitors (dwm focusmon/tagmon)

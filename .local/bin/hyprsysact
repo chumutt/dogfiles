@@ -5,7 +5,7 @@
 choice=$(printf '🔒 lock\n🚪 logout hyprland\n♻️ reload config\n💤 sleep\n📺 display off\n🔃 reboot\n🖥️ shutdown\n' | fuzzel --dmenu -p 'Action: ')
 case "$choice" in
 	'🔒 lock') hyprlock ;;
-	'🚪 logout hyprland') hyprctl dispatch 'hl.dsp.exit()' ;;
+	'🚪 logout hyprland') command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()' ;;
 	'♻️ reload config') hyprctl reload ;;
 	'💤 sleep') systemctl suspend ;;
 	'📺 display off') hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' ;;
